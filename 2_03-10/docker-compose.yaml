@@ -1,11 +1,46 @@
 services:
   frontend:
-    image: apr3nd1z/mooc-compose-frontend:direct
-    ports:
-      - "127.0.0.1:5001:5001"
+    image: apr3nd1z/mooc-compose-frontend:proxy
   backend:
     image: apr3nd1z/mooc-compose-backend:1.0
     environment:
-      REQUEST_ORIGIN: http://localhost:5001
+      REQUEST_ORIGIN: http://localhost:8000
+      REDIS_HOST: redis
+      POSTGRES_HOST: db
+      POSTGRES_USER: compose_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-compose-local-demo}
+      POSTGRES_DATABASE: compose_app
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: compose_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-compose-local-demo}
+      POSTGRES_DB: compose_app
+    volumes:
+      - ./postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, compose_app, -d, compose_app]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  nginx:
+    image: nginx:1.28-alpine
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
